@@ -1,8 +1,10 @@
-import { and, eq, like, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, like, ne, notInArray, sql } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
 
 import { auth } from "../src/lib/auth-core";
 import { db } from "../src/lib/db/client";
 import {
+  account,
   cafeSetting,
   deliveryArea,
   event,
@@ -19,23 +21,64 @@ import {
 import { photoSlots } from "../src/lib/media/slots";
 import { DEFAULT_OPTION_LABEL, slugify } from "../src/lib/shop/domain";
 
-async function ensureStaff(
-  name: string,
-  email: string,
-  password: string,
-  role: "owner" | "barista",
-) {
-  const existing = await db.query.user.findFirst({
-    where: eq(user.email, email),
+async function setCredentialPassword(userId: string, password: string) {
+  const passwordHash = await hashPassword(password);
+  const credential = await db.query.account.findFirst({
+    where: and(eq(account.userId, userId), eq(account.providerId, "credential")),
   });
 
-  if (!existing) {
+  if (!credential) {
+    throw new Error("The admin account is missing a password credential.");
+  }
+
+  await db
+    .update(account)
+    .set({ password: passwordHash, updatedAt: new Date() })
+    .where(eq(account.id, credential.id));
+}
+
+async function ensureAdmin(name: string, email: string, password: string) {
+  const existingByEmail = await db.query.user.findFirst({
+    where: eq(user.email, email),
+  });
+  const existingOwner = existingByEmail
+    ?? await db.query.user.findFirst({
+      where: eq(user.role, "owner"),
+    });
+
+  if (!existingOwner) {
     await auth.api.signUpEmail({
       body: { name, email, password },
     });
+  } else {
+    await db
+      .update(user)
+      .set({
+        name,
+        email,
+        role: "owner",
+        banned: false,
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, existingOwner.id));
+    await setCredentialPassword(existingOwner.id, password);
   }
 
-  await db.update(user).set({ role, updatedAt: new Date() }).where(eq(user.email, email));
+  await db
+    .update(user)
+    .set({ name, role: "owner", banned: false, updatedAt: new Date() })
+    .where(eq(user.email, email));
+}
+
+async function removeOtherStaff() {
+  const staff = await db.query.user.findMany({
+    where: inArray(user.role, ["owner", "barista"]),
+  });
+  const extras = staff.filter((row) => row.email !== (process.env.OWNER_EMAIL ?? "admin@sonique.co.ke"));
+
+  if (!extras.length) return;
+
+  await db.delete(user).where(inArray(user.id, extras.map((row) => row.id)));
 }
 
 async function main() {
@@ -46,24 +89,21 @@ async function main() {
   }
 
   const ownerPassword = process.env.OWNER_PASSWORD;
-  const baristaPassword = process.env.BARISTA_PASSWORD;
 
-  if (!ownerPassword || !baristaPassword) {
-    throw new Error("OWNER_PASSWORD and BARISTA_PASSWORD are required for seeding.");
+  if (!ownerPassword) {
+    throw new Error("OWNER_PASSWORD is required for seeding.");
   }
 
-  await ensureStaff(
-    process.env.OWNER_NAME ?? "Sonique Owner",
-    process.env.OWNER_EMAIL ?? "owner@cafesonique.local",
+  if (ownerPassword.length < 12) {
+    throw new Error("OWNER_PASSWORD must be at least 12 characters.");
+  }
+
+  await ensureAdmin(
+    process.env.OWNER_NAME ?? "Sonique Admin",
+    process.env.OWNER_EMAIL ?? "admin@sonique.co.ke",
     ownerPassword,
-    "owner",
   );
-  await ensureStaff(
-    process.env.BARISTA_NAME ?? "Sonique Barista",
-    process.env.BARISTA_EMAIL ?? "barista@cafesonique.local",
-    baristaPassword,
-    "barista",
-  );
+  await removeOtherStaff();
 
   await db
     .insert(menuCategory)

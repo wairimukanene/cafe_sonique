@@ -39,12 +39,11 @@ Open:
 - Staff login: http://localhost:3000/login
 
 The seed credentials are read from `.env.local`. The repository’s local
-development file uses:
+development file uses a single admin login:
 
-- Owner: `owner@cafesonique.local`
-- Barista: `barista@cafesonique.local`
+- Admin: `admin@sonique.co.ke`
 
-Change both passwords and `BETTER_AUTH_SECRET` before any shared deployment.
+Change the admin password and `BETTER_AUTH_SECRET` before any shared deployment.
 
 ## Common commands
 

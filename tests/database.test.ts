@@ -139,7 +139,7 @@ describe("PostgreSQL operational integrity", () => {
     const { completeSale } = await import("../src/lib/operations/service");
     const actor = await database.query.user.findFirst({
       where: (users, { eq: equals }) =>
-        equals(users.email, "owner@cafesonique.local"),
+        equals(users.role, "owner"),
     });
     expect(actor).toBeTruthy();
 
@@ -181,7 +181,7 @@ describe("PostgreSQL operational integrity", () => {
     const { completeSale, voidSale } = await import("../src/lib/operations/service");
     const actor = await database.query.user.findFirst({
       where: (users, { eq: equals }) =>
-        equals(users.email, "owner@cafesonique.local"),
+        equals(users.role, "owner"),
     });
     expect(actor).toBeTruthy();
 
@@ -259,7 +259,7 @@ describe("PostgreSQL operational integrity", () => {
     const { completeSale } = await import("../src/lib/operations/service");
     const actor = await database.query.user.findFirst({
       where: (users, { eq: equals }) =>
-        equals(users.email, "owner@cafesonique.local"),
+        equals(users.role, "owner"),
     });
     expect(actor).toBeTruthy();
 
